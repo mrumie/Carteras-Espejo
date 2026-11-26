@@ -208,6 +208,7 @@ table.r td.lim.alloc.vacio,table.r tr.sub td.lim.alloc,table.r tr.big td.lim.all
           <button type="button" class="mfo-btn" role="menuitem" data-cliente="fantoni">FANTONI</button>
           <button type="button" class="mfo-btn" role="menuitem" data-cliente="flano">FLAÑO</button>
           <button type="button" class="mfo-btn" role="menuitem" data-cliente="montero">MONTERO</button>
+          <button type="button" class="mfo-btn" role="menuitem" data-cliente="fprokurica">FPROKURICA</button>
           <button type="button" class="ocultar" role="menuitem" data-cliente="">Ocultar cliente</button>
         </div>
       </div>
@@ -322,7 +323,17 @@ const CLIENTES = {
       'MONTERO-JUAN DIEGO': { alias: 'AMONTERO-H', titular: /\bJuan\s+Diego\b/i },
     },
     limite: { RF: 0.40, RV: 0.40, ALT: 0.20, USD: 0.50, CLP: 0.50 } },
+  // FPROKURICA: cuentas espejo entre Agrícola Konavle Limitada (Alcalá LV) y (MFO), ambas en el alias FPROKURICA.
+  // La tercera cuenta (Agrícola Konavle Limitada, sin sufijo) no se incluye.
+  fprokurica: { nombre: 'FPROKURICA', alias: ['Agr. Lim. Kon (Alcalá LV)', 'Agr. Lim. Kon (MFO)'],
+    filtros: {
+      'Agr. Lim. Kon (Alcalá LV)': { alias: 'FPROKURICA', titular: /\(Alcal[aá] LV\)/i },
+      'Agr. Lim. Kon (MFO)': { alias: 'FPROKURICA', titular: /\(MFO\)/i },
+    },
+    limite: { RF: 0.55, RV: 0.30, ALT: 0.15, USD: 0.95, CLP: 0.05 } },
 };
+// encabezado de alias en dos líneas: corta en el primer "-" (BUN-|PATRICIA) o antes de un paréntesis (AGR. LIM. KON|(MFO))
+const partirAlias = (a) => { const p = a.indexOf(' ('); if (p > 0) return [a.slice(0, p), a.slice(p + 1)]; const i = a.indexOf('-'); return i > 0 ? [a.slice(0, i + 1), a.slice(i + 1)] : [a, '']; };
 // ¿la posición p pertenece a la columna a del cliente c? (alias directo, o alias + nombre del titular)
 const deColumna = (c, a, p) => { const fl = c.filtros && c.filtros[a]; return fl ? p['Alias'] === fl.alias && fl.titular.test(String(p['Nombre Cliente'] || '')) : p['Alias'] === a; };
 const esSociedad = (t) => /\b(SpA|S\.A\.?|Ltda\.?|Limitada|Inversiones)\b/i.test(t || '');
@@ -578,7 +589,7 @@ function tablaResumen(c, porAlias) {
   const lim = el('th', { class: 'lim', rowspan: '2' }); lim.append('Límite'); lim.appendChild(el('br')); lim.append('neutral');
   g.append(el('th', { class: 'lab', rowspan: '2' }, 'Resumen Cartera'), (() => { const x = el('th', { colspan: String(n) }); x.innerHTML = 'Monto (<span style="text-transform:none">en</span> USD)'; return x; })(), el('th', { class: 'pc', colspan: String(n) }, '% Cartera'), lim);
   const h = el('tr');
-  const nombre = (a, cls) => { const x = el('th', { class: cls }); const i = a.indexOf('-'); if (i > 0) { x.append(a.slice(0, i + 1)); x.appendChild(el('br')); x.append(a.slice(i + 1)); } else x.textContent = a; return x; };
+  const nombre = (a, cls) => { const x = el('th', { class: cls }); const [l1, l2] = partirAlias(a); x.append(l1); if (l2) { x.appendChild(el('br')); x.append(l2); } return x; };
   c.alias.forEach((a) => h.appendChild(nombre(a, '')));
   c.alias.forEach((a) => h.appendChild(nombre(a, 'pc')));
   th.append(g, h); t.appendChild(th);
@@ -651,7 +662,7 @@ function tablaClase(c, porAlias) {
   const lim = el('th', { class: 'lim alloc', rowspan: '2' }); lim.append('Allocation'); lim.appendChild(el('br')); lim.append('MFO');
   g.append(el('th', { class: 'lab', rowspan: '2' }, 'Resumen por Clase de Activo'), el('th', { colspan: String(n) }, 'Monto'), el('th', { class: 'pc', colspan: String(n) }, '% Cartera'), lim);
   const h = el('tr');
-  const nombre = (a, cls) => { const x = el('th', { class: cls }); const i = a.indexOf('-'); if (i > 0) { x.append(a.slice(0, i + 1)); x.appendChild(el('br')); x.append(a.slice(i + 1)); } else x.textContent = a; return x; };
+  const nombre = (a, cls) => { const x = el('th', { class: cls }); const [l1, l2] = partirAlias(a); x.append(l1); if (l2) { x.appendChild(el('br')); x.append(l2); } return x; };
   c.alias.forEach((a) => h.appendChild(nombre(a, '')));
   c.alias.forEach((a) => h.appendChild(nombre(a, 'pc')));
   th.append(g, h); t.appendChild(th);
@@ -718,7 +729,7 @@ function tablaProductos(c, porAlias, nacional) {
   const th = el('thead'); const g = el('tr', { class: 'g' });
   g.append(el('th', { class: 'lab', rowspan: '2' }, nacional ? 'Cartera Nacional' : 'Cartera Internacional'), (() => { const x = el('th', { colspan: String(n) }); x.innerHTML = 'Monto (' + (nacional ? 'CLP' : 'USD') + ')'; return x; })(), el('th', { class: 'pc', colspan: String(n) }, '% Cartera'));
   const h = el('tr');
-  const nombre = (a, cls) => { const x = el('th', { class: cls }); const i = a.indexOf('-'); if (i > 0) { x.append(a.slice(0, i + 1)); x.appendChild(el('br')); x.append(a.slice(i + 1)); } else x.textContent = a; return x; };
+  const nombre = (a, cls) => { const x = el('th', { class: cls }); const [l1, l2] = partirAlias(a); x.append(l1); if (l2) { x.appendChild(el('br')); x.append(l2); } return x; };
   c.alias.forEach((a) => h.appendChild(nombre(a, '')));
   c.alias.forEach((a) => h.appendChild(nombre(a, 'pc')));
   th.append(g, h); t.appendChild(th);
