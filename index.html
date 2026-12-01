@@ -112,14 +112,21 @@ table.r tr.big:not(.ful) td:empty{background:transparent}
 .cu-barra{display:flex;gap:8px}
 table.r thead th.tk-h{background:#969696}
 table.r thead th.yt-h{background:#7BC143}
+table.r thead th.ymon-h{background:transparent}
+table.r thead th.yt-h{border-left:0 !important}
+table.r td.ymon{font-size:10.5px}
 table.r thead th.tac-h{background:#E07F5C}
 table.r tr.sub td.yt,table.r tr.big td.yt,table.r tr.mm-grupo td.yt{background:transparent}
 table.r td.tk{text-align:center;padding-left:3px !important;padding-right:3px !important}
-table.r tr.sub td.tk,table.r tr.big td.tk,table.r tr.mm-grupo td.tk{background:transparent}
+table.r tr.mm-grupo td.tk{background:transparent}
+/* en subtotales y totales, Ticker y Custodio (entre el nombre y MONTO) llevan el color de la fila para no cortar la franja */
+table.r tr.sub td.tk,table.r tr.sub td.cu{background:#EBEBEB}
+table.r tr.big td.tk,table.r tr.big td.cu{background:#D6DCE2 !important}
+table.r tr.big.cierre td.tk,table.r tr.big.cierre td.cu{background:#B5C1CB !important}
 table.r thead th.cu-h{background:#969696}
 table.r td.cu-nom,table.r td.cu-mon{text-align:center;padding-left:2px !important;padding-right:2px !important}
 table.r thead th.cu-nom,table.r thead th.cu-mon{padding-left:0;padding-right:0;text-align:center}
-table.r tr.sub td.cu,table.r tr.big td.cu,table.r tr.mm-grupo td.cu{background:transparent}
+table.r tr.mm-grupo td.cu{background:transparent}
 .nota-pie{font-size:11px;color:var(--muted);margin-top:12px}
 /* Money market agrupado: fila resumen con botón y detalle desplegable con sangría */
 .mm-toggle{appearance:none;border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}
@@ -127,8 +134,8 @@ table.r tr.sub td.cu,table.r tr.big td.cu,table.r tr.mm-grupo td.cu{background:t
 /* puntito verde fuera de la tabla que indica que Money Market se puede desagrupar (hueco cuando está abierto) */
 .scroll{padding-left:18px;margin-left:-18px}
 table.r tr.mm-grupo td.lab{overflow:visible;position:relative}
-.mm-toggle::before{content:'';position:absolute;left:-11px;top:50%;width:4px;height:4px;margin-top:-2px;border-radius:50%;background:var(--fg)}
-.mm-toggle[aria-expanded="true"]::before{background:transparent;box-shadow:inset 0 0 0 1px var(--fg)}
+.mm-toggle::before{content:'';position:absolute;left:-12px;top:50%;width:0;height:0;margin-top:-4px;border-left:6px solid #E07F5C;border-top:4px solid transparent;border-bottom:4px solid transparent;transition:transform .15s}
+.mm-toggle[aria-expanded="true"]::before{transform:rotate(90deg)}
 .mm-toggle .mm-n{color:var(--muted)}
 table.r tr.mm-det td.lab{padding-left:20px}
 table.r .gl{border-left:4px solid var(--surface) !important}
@@ -377,6 +384,7 @@ let cliente = null;
 function abrirMenu(si) { $('sel-menu').hidden = !si; $('sel-btn').setAttribute('aria-expanded', String(si)); }
 let verOpcional = false;
 let verCustodio = false; // columnas de custodio en Detalle por Productos (ocultas al abrir)
+let verYtd = false, verTac = false; // Retorno YTD y TAC/TER en Detalle por Productos (FPROKURICA), ocultos al abrir
 let verTicker = false; // columna de tickers en Detalle por Productos (oculta al abrir)
 // Ticker de cada producto (columna Nemotécnico del AA): solo el código, sin bolsa ni "EQUITY" (VCSH US EQUITY → VCSH);
 // los bonos, la caja y los alternativos no llevan
@@ -398,7 +406,7 @@ function agregarTicker(t, porAlias) {
 }
 // YTD y TAC por producto (solo clientes con ytdTac, p. ej. FPROKURICA): YTD en la moneda de la tabla (CLP en nacional,
 // USD en internacional) y TAC del producto; se toma del registro con más monto
-function agregarYtdTac(t, porAlias, nacional) {
+function agregarYtdTac(t, porAlias, nacional, conYtd, conTac) {
   const dat = new Map();
   for (const rs of porAlias) for (const r of rs) {
     const k = r.clase + '|' + r.instrumento;
@@ -407,13 +415,17 @@ function agregarYtdTac(t, porAlias, nacional) {
   }
   const num = (x) => (x === null || x === undefined || x === '' || isNaN(+x) ? null : +x);
   const fmt = (x, dec) => (x === null ? '' : (x * 100).toFixed(dec).replace('.', ',').replace('-', '\u2212') + '%');
-  const cg = t.querySelector('colgroup'); cg.append(el('col', { class: 'yt' }), el('col', { class: 'yt' }));
-  const g = t.querySelector('thead tr.g');
-  g.append(el('th', { class: 'yt yt-h', rowspan: '2' }, 'YTD'), el('th', { class: 'yt tac-h', rowspan: '2' }, 'TAC'));
+  const cg = t.querySelector('colgroup'), g = t.querySelector('thead tr.g');
+  // Retorno YTD: columna sin título con la moneda (CLP en nacional, USD en internacional) + YTD. Costo: TAC en nacional, TER en internacional
+  if (conYtd) { cg.append(el('col', { class: 'yt ymon' }), el('col', { class: 'yt yytd' })); g.append(el('th', { class: 'yt ymon-h', rowspan: '2' }), el('th', { class: 'yt yt-h', rowspan: '2' }, 'YTD')); }
+  if (conTac) { cg.append(el('col', { class: 'yt ytac' })); g.append(el('th', { class: 'yt tac-h', rowspan: '2' }, nacional ? 'TAC' : 'TER')); }
+  const extra = (conYtd ? 2 : 0) + (conTac ? 1 : 0);
+  if (!extra) return;
   for (const tr of t.querySelectorAll('tbody tr')) {
-    if (tr.classList.contains('gap')) { const td = tr.firstElementChild; td.colSpan = (td.colSpan || 1) + 2; continue; }
+    if (tr.classList.contains('gap')) { const td = tr.firstElementChild; td.colSpan = (td.colSpan || 1) + extra; continue; }
     const d = tr.dataset.nm ? dat.get(tr.dataset.cl + '|' + tr.dataset.nm) : null;
-    tr.append(el('td', { class: 'yt gl' }, d ? fmt(num(d.ytd), 1) : ''), el('td', { class: 'yt gl' }, d ? fmt(num(d.tac), 2) : ''));
+    if (conYtd) tr.append(el('td', { class: 'yt ymon gl' }, d ? (nacional ? 'CLP' : 'USD') : ''), el('td', { class: 'yt' }, d ? fmt(num(d.ytd), 1) : ''));
+    if (conTac) tr.append(el('td', { class: 'yt gl' }, d ? fmt(num(d.tac), 2) : ''));
   }
 }
 const sinCu = (tr) => [...tr.children].filter((td) => !td.classList.contains('cu') && !td.classList.contains('tk') && !td.classList.contains('yt'));
@@ -508,7 +520,9 @@ function construir(v, c) {
   bc.addEventListener('click', () => { verCustodio = !verCustodio; vistaCliente(); });
   const bt2 = el('button', { type: 'button', class: 'mfo-btn opc-btn cu-btn' + (verTicker ? ' is-on' : ''), 'aria-pressed': String(verTicker) }, (verTicker ? '− ' : '+ ') + 'Tickers');
   bt2.addEventListener('click', () => { verTicker = !verTicker; vistaCliente(); });
+  const boton = (txt, on, fn) => { const x = el('button', { type: 'button', class: 'mfo-btn opc-btn cu-btn' + (on ? ' is-on' : ''), 'aria-pressed': String(on) }, (on ? '− ' : '+ ') + txt); x.addEventListener('click', fn); return x; };
   const barra = el('div', { class: 'cu-barra' }); if (c.tickers) barra.append(bt2); barra.append(bc); // Tickers solo para FPROKURICA
+  if (c.ytdTac) barra.append(boton('Retorno YTD', verYtd, () => { verYtd = !verYtd; vistaCliente(); }), boton('TAC', verTac, () => { verTac = !verTac; vistaCliente(); }));
   prod.appendChild(barra);
   const tNac = tablaProductos(c, porAlias, true), tInt = tablaProductos(c, porAlias, false);
   if (verCustodio) {
@@ -517,7 +531,7 @@ function construir(v, c) {
     agregarCustodio(tNac, porAlias, 'clp', pares); agregarCustodio(tInt, porAlias, 'usd', pares);
   }
   if (verTicker && c.tickers) { agregarTicker(tNac, porAlias); agregarTicker(tInt, porAlias); }
-  if (c.ytdTac) { agregarYtdTac(tNac, porAlias, true); agregarYtdTac(tInt, porAlias, false); }
+  if (c.ytdTac && (verYtd || verTac)) { agregarYtdTac(tNac, porAlias, true, verYtd, verTac); agregarYtdTac(tInt, porAlias, false, verYtd, verTac); }
   prod.appendChild(tNac);
   prod.appendChild(el('div', { style: 'height:22px' }));
   prod.appendChild(tInt);
@@ -606,7 +620,7 @@ function aplicarAnchos(v, n, m) {
     const colsCu = [...t.querySelectorAll('col.cu')];
     if (colsCu.length) {
       const anc = (sel) => Math.max(0, ...[...v.querySelectorAll(sel)].map((x) => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect().width; })); // mismo ancho en ambas tablas
-      const wNom = Math.ceil(Math.max(anc('td.cu-nom') + 10, anc('th.cu-nom') + 6)), wMon = Math.ceil(Math.max(anc('td.cu-mon'), anc('th.cu-mon')) + 8);
+      const wNom = Math.ceil(Math.max(anc('td.cu-nom') + 10, anc('th.cu-nom') + 14)), wMon = Math.ceil(Math.max(anc('td.cu-mon'), anc('th.cu-mon')) + 8);
       colsCu.forEach((col, i) => { col.style.width = (i % 2 ? wMon : wNom) + 'px'; wCu += i % 2 ? wMon : wNom; });
     }
     let wTk = 0;
@@ -615,8 +629,8 @@ function aplicarAnchos(v, n, m) {
       const anc2 = (sel) => Math.max(0, ...[...v.querySelectorAll(sel)].map((x) => { const r = document.createRange(); r.selectNodeContents(x); return r.getBoundingClientRect().width; }));
       wTk = Math.ceil(Math.max(anc2('td.tk'), anc2('th.tk')) + 14); colTk.style.width = wTk + 'px'; wTk += 4;
     }
-    const colsYt = [...t.querySelectorAll('col.yt')]; colsYt.forEach((col) => { col.style.width = '58px'; });
-    const tot = ws.reduce((x, y) => x + y, 0) + wCu + wTk + colsYt.length * 58 + colsYt.length * 4 + (colEsp ? 128 + 4 : 0);
+    const colsYt = [...t.querySelectorAll('col.yt')]; colsYt.forEach((col) => { col.style.width = col.classList.contains('ymon') ? '34px' : '58px'; });
+    const tot = ws.reduce((x, y) => x + y, 0) + wCu + wTk + colsYt.reduce((a2, col) => a2 + parseFloat(col.style.width), 0) + 8 + (colEsp ? 128 + 4 : 0);
     t.style.width = tot + 'px'; t.style.minWidth = tot + 'px';
     t.dataset.tot = tot;
     // separación leve en blanco entre nombres | montos | % | límite/allocation
@@ -982,7 +996,7 @@ function pdfLamina(doc, titulo, subtitulo, fuente, nota, num) {
   fnt(doc, 'l', 16, PDF_C.texto); if (subtitulo) doc.text(subtitulo, 64.8, 53.0, { baseline: 'top' });
   doc.addImage(PDF_IMG_LOGO, 'JPEG', 542.8, 25.9, 117.9, 31.4);
   fnt(doc, 'l', 6, PDF_C.fuente); doc.setCharSpace(0.9);
-  doc.text(nota ? fuente + ' ' + nota : fuente, 65.3, 390.5, { baseline: 'top' });
+  if (nota) doc.text(nota, 65.3, 390.5, { baseline: 'top' }); // solo la nota de productos; sin línea de fuente
   doc.text(String(num), 655, 390.5, { baseline: 'top', align: 'right' });
   doc.setCharSpace(0);
 }
@@ -997,7 +1011,7 @@ function leerTabla(t) {
     if (i === 0) tipos.push('lab');
     else if (c.classList.contains('tk')) tipos.push('tk');
     else if (c.classList.contains('cu')) tipos.push(cuN++ % 2 ? 'cuM' : 'cuN');
-    else if (c.classList.contains('yt')) tipos.push(yt++ ? 'tac' : 'ytd');
+    else if (c.classList.contains('yt')) tipos.push(c.classList.contains('ymon') ? 'ymon' : c.classList.contains('ytac') ? 'tac' : 'ytd');
     else { tipos.push(main < n ? 'am' : main < 2 * n ? 'pc' : 'lim'); main++; }
   });
   const anchos = colsEl.map((c) => parseFloat(c.style.width) || 60);
@@ -1018,6 +1032,7 @@ function leerTabla(t) {
     n, tipos, anchos, conLim: tipos.includes('lim'),
     labTxt: g[0] ? g[0].innerText.trim() : '', montoTxt: g[1] ? g[1].innerText.trim() : 'MONTO', pcTxt: g[2] ? g[2].innerText.trim() : '% CARTERA',
     limTxt: limTh ? limTh.innerText.trim() : '', limAlloc: limTh ? limTh.classList.contains('alloc') : false,
+    tacTxt: t.querySelector('thead th.tac-h') ? t.querySelector('thead th.tac-h').innerText.trim() : 'TAC',
     alias: al.slice(0, n).map((th) => th.innerText.trim()), filas,
   };
 }
@@ -1045,6 +1060,8 @@ function pdfAnchos(doc, tablas, tam) {
     if (T.conLim) { fnt(doc, 'b', 5.6); otros.set('lim', Math.max(otros.get('lim') || 0, ...T.limTxt.split('\n').map((l) => doc.getTextWidth(l)))); }
   }
   fnt(doc, 'b', 5.6); ['TICKER', 'YTD', 'TAC'].forEach((t2) => { const k2 = t2 === 'TICKER' ? 'tk' : t2.toLowerCase(); if (otros.has(k2)) otros.set(k2, Math.max(otros.get(k2), doc.getTextWidth(t2))); });
+  // encabezados de Custodio ("Nombre" y "$"): la columna nunca es más angosta que su título, con margen para que quede centrado
+  fnt(doc, 'b', 5.2); if (otros.has('cuN')) otros.set('cuN', Math.max(otros.get('cuN'), doc.getTextWidth('Nombre') + 4)); if (otros.has('cuM')) otros.set('cuM', Math.max(otros.get('cuM'), doc.getTextWidth('$')));
   const r = new Map();
   for (const T of tablas) r.set(T, T.tipos.map((tp) => (tp === 'lab' ? lab + 10 : tp === 'am' ? am + 5 : tp === 'pc' ? pc + 6 : (otros.get(tp) || 10) + 8)));
   return r;
@@ -1068,7 +1085,7 @@ function pdfTabla(doc, T, x0, y0, anchoMax, altoMax, comun, nuevaPagina) {
   const tp = T.tipos;
   const w = comun.w;
   const xs = []; let x = x0;
-  w.forEach((wi, i) => { if (i > 0 && (bloqueDe(tp[i]) !== bloqueDe(tp[i - 1]) || tp[i] === 'tac')) x += GAP; xs.push(x); x += wi; });
+  w.forEach((wi, i) => { if (i > 0 && !(tp[i] === 'ytd' && tp[i - 1] === 'ymon') && (bloqueDe(tp[i]) !== bloqueDe(tp[i - 1]) || tp[i] === 'tac')) x += GAP; xs.push(x); x += wi; });
   const idx = (t2) => tp.reduce((a, t3, i) => (t3 === t2 ? a.concat(i) : a), []);
   const fin = (i) => xs[i] + w[i];
   const iPc = idx('pc'), iUlt = tp.length - 1;
@@ -1106,7 +1123,7 @@ function pdfTabla(doc, T, x0, y0, anchoMax, altoMax, comun, nuevaPagina) {
   bloque(iPc, T.pcTxt, [132, 151, 176], T.alias); // mismos azules que el dashboard (#5D7082 y #8497B0)
   idx('lim').forEach((i) => enteras(i, T.limTxt, T.limAlloc ? PDF_C.verde : PDF_C.coral));
   idx('ytd').forEach((i) => enteras(i, 'YTD', PDF_C.verde));
-  idx('tac').forEach((i) => enteras(i, 'TAC', PDF_C.coral));
+  idx('tac').forEach((i) => enteras(i, T.tacTxt || 'TAC', PDF_C.coral));
   y += hG + hA; // el espacio bajo el encabezado lo da la fila de espacio de la tabla (igual que en el dashboard)
   };
   encabezado();
@@ -1130,13 +1147,21 @@ function pdfTabla(doc, T, x0, y0, anchoMax, altoMax, comun, nuevaPagina) {
       y += fi === 0 ? gapH * 0.5 : gapH; continue;
     }
     const hf = altoFila(f);
-    if (nuevaPagina && y + hf > y0 + altoMax) { y = nuevaPagina(); encabezado(); } // solo si una clase sola no cabe en una lámina
+    // el subtotal de una clase nunca queda solo al inicio de una lámina: si la fila siguiente es un total y no cabe,
+    // esta fila pasa junto con él a la lámina siguiente
+    let necesario = hf;
+    if (!f.sub && !f.big && filas[fi + 1] && (filas[fi + 1].sub || filas[fi + 1].big)) necesario += altoFila(filas[fi + 1]);
+    if (nuevaPagina && !f.sub && !f.big && y + necesario > y0 + altoMax) { y = nuevaPagina(); encabezado(); }
+    else if (nuevaPagina && y + hf > y0 + altoMax) { y = nuevaPagina(); encabezado(); } // solo si una clase sola no cabe en una lámina
     const negrita = f.sub || f.big;
     f.celdas.forEach((c, i) => {
       if (i >= w.length) return;
       const t3 = tp[i], principal = t3 === 'lab' || t3 === 'am' || t3 === 'pc';
+      const medio = t3 === 'tk' || t3 === 'cuN' || t3 === 'cuM'; // Ticker y Custodio: siguen la franja de subtotales y totales
       let fondo = null;
       if (c.lim) fondo = c.vacio ? null : (c.alloc ? PDF_C.verdeFondo : PDF_C.coralFondo);
+      else if (medio && f.big) fondo = f.cierre ? [181, 193, 203] : [214, 220, 226];
+      else if (medio && f.sub) fondo = PDF_C.gris;
       else if (principal && f.big) fondo = c.txt || f.ful ? (f.cierre ? [181, 193, 203] : [214, 220, 226]) : null;
       else if (principal && f.sub) fondo = PDF_C.gris;
       if (fondo) rect(xs[i], y, w[i], hf, fondo);
@@ -1178,7 +1203,7 @@ async function generarPDF() {
     let num = 1;
     laminas.forEach(([tit, sub, T, nota], li) => {
       if (!T) return;
-      const alto = nota ? 286 : 295;
+      const alto = 296; // alto útil hasta justo sobre la nota/pie (y = 384)
       // Resumen Cartera y Resumen por Clase de Activo van siempre en una lámina: si no caben, sus filas se juntan lo justo.
       // Detalle por Productos mantiene el espaciado y, si no cabe, sigue en la lámina siguiente.
       const unaLamina = li < 2;
