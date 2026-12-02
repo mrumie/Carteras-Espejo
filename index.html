@@ -113,7 +113,6 @@ table.r tr.big:not(.ful) td:empty{background:transparent}
 table.r thead th.tk-h{background:#969696}
 table.r thead th.yt-h{background:#7BC143}
 table.r thead th.ymon-h{background:transparent}
-table.r thead th.yt-h{border-left:0 !important}
 table.r td.ymon{font-size:10.5px}
 table.r thead th.tac-h{background:#E07F5C}
 table.r tr.sub td.yt,table.r tr.big td.yt,table.r tr.mm-grupo td.yt{background:transparent}
@@ -390,7 +389,13 @@ let verTicker = false; // columna de tickers en Detalle por Productos (oculta al
 // los bonos, la caja y los alternativos no llevan
 const tickerCorto = (x) => String(x || '').replace(/\s+(EQUITY|CORP|GOVT)\s*$/i, '').trim().split(/\s+/)[0] || '';
 // alternativos: el nemotécnico viene como "MS BCRED (I Acc)"; se quita el prefijo del custodio y la serie → BCRED
-const tickerAlt = (x) => String(x || '').replace(/\s+(EQUITY|CORP|GOVT)\s*$/i, '').replace(/^MS\s+/i, '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+const tickerAlt = (x) => {
+  // alternativos: sin "EQUITY", sin prefijo del custodio (MS / JB -) y sin la serie entre paréntesis; si queda
+  // "CÓDIGO BOLSA" (PSHZF US) se deja solo el código
+  let s = String(x || '').replace(/\s+(EQUITY|CORP|GOVT)\s*$/i, '').replace(/^(MS|JB)\s*-?\s+/i, '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+  const m = s.match(/^(\S+)\s+[A-Z]{2}$/); if (m) s = m[1];
+  return s;
+};
 function agregarTicker(t, porAlias) {
   const tk = new Map();
   for (const rs of porAlias) for (const r of rs) {
@@ -417,7 +422,7 @@ function agregarYtdTac(t, porAlias, nacional, conYtd, conTac) {
   const fmt = (x, dec) => (x === null ? '' : (x * 100).toFixed(dec).replace('.', ',').replace('-', '\u2212') + '%');
   const cg = t.querySelector('colgroup'), g = t.querySelector('thead tr.g');
   // Retorno YTD: columna sin título con la moneda (CLP en nacional, USD en internacional) + YTD. Costo: TAC en nacional, TER en internacional
-  if (conYtd) { cg.append(el('col', { class: 'yt ymon' }), el('col', { class: 'yt yytd' })); g.append(el('th', { class: 'yt ymon-h', rowspan: '2' }), el('th', { class: 'yt yt-h', rowspan: '2' }, 'YTD')); }
+  if (conYtd) { cg.append(el('col', { class: 'yt ymon' }), el('col', { class: 'yt yytd' })); g.append(el('th', { class: 'yt yt-h gl', rowspan: '2', colspan: '2' }, 'YTD')); }
   if (conTac) { cg.append(el('col', { class: 'yt ytac' })); g.append(el('th', { class: 'yt tac-h', rowspan: '2' }, nacional ? 'TAC' : 'TER')); }
   const extra = (conYtd ? 2 : 0) + (conTac ? 1 : 0);
   if (!extra) return;
@@ -521,8 +526,8 @@ function construir(v, c) {
   const bt2 = el('button', { type: 'button', class: 'mfo-btn opc-btn cu-btn' + (verTicker ? ' is-on' : ''), 'aria-pressed': String(verTicker) }, (verTicker ? '− ' : '+ ') + 'Tickers');
   bt2.addEventListener('click', () => { verTicker = !verTicker; vistaCliente(); });
   const boton = (txt, on, fn) => { const x = el('button', { type: 'button', class: 'mfo-btn opc-btn cu-btn' + (on ? ' is-on' : ''), 'aria-pressed': String(on) }, (on ? '− ' : '+ ') + txt); x.addEventListener('click', fn); return x; };
-  const barra = el('div', { class: 'cu-barra' }); if (c.tickers) barra.append(bt2); barra.append(bc); // Tickers solo para FPROKURICA
-  if (c.ytdTac) barra.append(boton('Retorno YTD', verYtd, () => { verYtd = !verYtd; vistaCliente(); }), boton('TAC', verTac, () => { verTac = !verTac; vistaCliente(); }));
+  const barra = el('div', { class: 'cu-barra' }); barra.append(bt2, bc); // Tickers, Custodio, Retorno YTD y TAC para todos los clientes
+  barra.append(boton('Retorno YTD', verYtd, () => { verYtd = !verYtd; vistaCliente(); }), boton('TAC', verTac, () => { verTac = !verTac; vistaCliente(); }));
   prod.appendChild(barra);
   const tNac = tablaProductos(c, porAlias, true), tInt = tablaProductos(c, porAlias, false);
   if (verCustodio) {
@@ -530,8 +535,8 @@ function construir(v, c) {
     const pares = Math.max(paresCustodio(tNac, porAlias, 'clp'), paresCustodio(tInt, porAlias, 'usd'));
     agregarCustodio(tNac, porAlias, 'clp', pares); agregarCustodio(tInt, porAlias, 'usd', pares);
   }
-  if (verTicker && c.tickers) { agregarTicker(tNac, porAlias); agregarTicker(tInt, porAlias); }
-  if (c.ytdTac && (verYtd || verTac)) { agregarYtdTac(tNac, porAlias, true, verYtd, verTac); agregarYtdTac(tInt, porAlias, false, verYtd, verTac); }
+  if (verTicker) { agregarTicker(tNac, porAlias); agregarTicker(tInt, porAlias); }
+  if (verYtd || verTac) { agregarYtdTac(tNac, porAlias, true, verYtd, verTac); agregarYtdTac(tInt, porAlias, false, verYtd, verTac); }
   prod.appendChild(tNac);
   prod.appendChild(el('div', { style: 'height:22px' }));
   prod.appendChild(tInt);
@@ -895,7 +900,7 @@ function tablaProductos(c, porAlias, nacional) {
     let filaMM = null, filaB = null, filaA = null;
     // línea punteada al cambiar de subclase (RFI: short duration, high grade, high yield, EMD; RVI: región)
     let ultimaClave = null;
-    const marcar = (tr, clave) => { if (c.sepSubclase && (cl === 'RFI' || cl === 'RVI') && ultimaClave !== null && clave !== ultimaClave) tr.classList.add('sep'); ultimaClave = clave; }; // solo FPROKURICA
+    const marcar = (tr, clave) => { if ((cl === 'RFI' || cl === 'RVI') && ultimaClave !== null && clave !== ultimaClave) tr.classList.add('sep'); ultimaClave = clave; }; // todos los clientes
     for (const nm of nombres) {
       const m = montoNm(nm);
       if (!visible(nm)) continue;
@@ -1038,9 +1043,11 @@ function leerTabla(t) {
 }
 // Anchos de columna del PDF medidos con la letra del PDF (texto más ancho + un margen leve, como en el dashboard).
 // Nombres, montos y % usan la misma medida en todas las tablas para que queden alineados entre láminas.
+let PDF_ESC = 1; // escala del PDF (1 = normal); solo baja si las columnas desplegadas no caben a lo ancho de la lámina
 function pdfAnchos(doc, tablas, tam) {
+  const E = PDF_ESC;
   const med = (txt, b) => { fnt(doc, b ? 'b' : 'l', tam); return doc.getTextWidth(txt); };
-  const medH = (txt) => { fnt(doc, 'b', 5.2); return Math.max(...txt.split('\n').map((l) => doc.getTextWidth(l))); };
+  const medH = (txt) => { fnt(doc, 'b', 5.2 * E); return Math.max(...txt.split('\n').map((l) => doc.getTextWidth(l))); };
   let lab = 0, am = 0, pc = 0;
   const otros = new Map(); // anchos por tipo (tk, cuN, cuM, lim, ytd, tac)
   for (const T of tablas) {
@@ -1057,13 +1064,13 @@ function pdfAnchos(doc, tablas, tam) {
         else otros.set(tp, Math.max(otros.get(tp) || 0, x));
       });
     }
-    if (T.conLim) { fnt(doc, 'b', 5.6); otros.set('lim', Math.max(otros.get('lim') || 0, ...T.limTxt.split('\n').map((l) => doc.getTextWidth(l)))); }
+    if (T.conLim) { fnt(doc, 'b', 5.6 * E); otros.set('lim', Math.max(otros.get('lim') || 0, ...T.limTxt.split('\n').map((l) => doc.getTextWidth(l)))); }
   }
-  fnt(doc, 'b', 5.6); ['TICKER', 'YTD', 'TAC'].forEach((t2) => { const k2 = t2 === 'TICKER' ? 'tk' : t2.toLowerCase(); if (otros.has(k2)) otros.set(k2, Math.max(otros.get(k2), doc.getTextWidth(t2))); });
+  fnt(doc, 'b', 5.6 * E); ['TICKER', 'YTD', 'TAC'].forEach((t2) => { const k2 = t2 === 'TICKER' ? 'tk' : t2.toLowerCase(); if (otros.has(k2)) otros.set(k2, Math.max(otros.get(k2), doc.getTextWidth(t2))); });
   // encabezados de Custodio ("Nombre" y "$"): la columna nunca es más angosta que su título, con margen para que quede centrado
-  fnt(doc, 'b', 5.2); if (otros.has('cuN')) otros.set('cuN', Math.max(otros.get('cuN'), doc.getTextWidth('Nombre') + 4)); if (otros.has('cuM')) otros.set('cuM', Math.max(otros.get('cuM'), doc.getTextWidth('$')));
+  fnt(doc, 'b', 5.2 * E); if (otros.has('cuN')) otros.set('cuN', Math.max(otros.get('cuN'), doc.getTextWidth('Nombre') + 4 * E)); if (otros.has('cuM')) otros.set('cuM', Math.max(otros.get('cuM'), doc.getTextWidth('$')));
   const r = new Map();
-  for (const T of tablas) r.set(T, T.tipos.map((tp) => (tp === 'lab' ? lab + 10 : tp === 'am' ? am + 5 : tp === 'pc' ? pc + 6 : (otros.get(tp) || 10) + 8)));
+  for (const T of tablas) r.set(T, T.tipos.map((tp) => (tp === 'lab' ? lab + 10 * E : tp === 'am' ? am + 5 * E : tp === 'pc' ? pc + 6 * E : (otros.get(tp) || 10 * E) + 8 * E)));
   return r;
 }
 const bloqueDe = (tp) => (tp === 'cuN' || tp === 'cuM' ? 'cu' : tp);
@@ -1098,10 +1105,10 @@ function pdfTabla(doc, T, x0, y0, anchoMax, altoMax, comun, nuevaPagina) {
   let y = y0;
   const encabezado = () => {
   rect(xs[0], y, w[0], hG + hA, PDF_C.pizarra);
-  fnt(doc, 'b', 5.8, PDF_C.blanco); doc.text(T.labTxt, xs[0] + 5, y + (hG + hA) / 2, { baseline: 'middle' });
+  fnt(doc, 'b', 5.8 * PDF_ESC, PDF_C.blanco); doc.text(T.labTxt, xs[0] + 5, y + (hG + hA) / 2, { baseline: 'middle' });
   const enteras = (i, texto, color) => { // columna con encabezado de dos filas (Ticker, Límite/Allocation, YTD, TAC)
     rect(xs[i], y, w[i], hG + hA, color);
-    fnt(doc, 'b', 5.6, PDF_C.blanco);
+    fnt(doc, 'b', 5.6 * PDF_ESC, PDF_C.blanco);
     texto.split('\n').forEach((ln, li, arr) => doc.text(ln, xs[i] + w[i] / 2, y + (hG + hA) / 2 + (li - (arr.length - 1) / 2) * 6.4, { align: 'center', baseline: 'middle' }));
   };
   const bloque = (cols, texto, color, subtitulos) => {
@@ -1109,10 +1116,10 @@ function pdfTabla(doc, T, x0, y0, anchoMax, altoMax, comun, nuevaPagina) {
     const xx = xs[cols[0]], ww = fin(cols[cols.length - 1]) - xx;
     rect(xx, y, ww, hG + hA, color);
     doc.setDrawColor(255, 255, 255); doc.setLineWidth(0.5); doc.line(xx, y + hG, xx + ww, y + hG);
-    fnt(doc, 'b', 5.6, PDF_C.blanco); centro(texto, xx, ww, y, hG);
+    fnt(doc, 'b', 5.6 * PDF_ESC, PDF_C.blanco); centro(texto, xx, ww, y, hG);
     cols.forEach((ci, j) => {
       const lineas = subtitulos[j].split('\n');
-      fnt(doc, 'b', 5.2, PDF_C.blanco);
+      fnt(doc, 'b', 5.2 * PDF_ESC, PDF_C.blanco);
       lineas.forEach((ln, li) => doc.text(ln, xs[ci] + w[ci] / 2, y + hG + hA / 2 + (li - (lineas.length - 1) / 2) * 6, { align: 'center', baseline: 'middle' }));
     });
   };
@@ -1122,7 +1129,11 @@ function pdfTabla(doc, T, x0, y0, anchoMax, altoMax, comun, nuevaPagina) {
   bloque(idx('am'), T.montoTxt, PDF_C.pizarra, T.alias);
   bloque(iPc, T.pcTxt, [132, 151, 176], T.alias); // mismos azules que el dashboard (#5D7082 y #8497B0)
   idx('lim').forEach((i) => enteras(i, T.limTxt, T.limAlloc ? PDF_C.verde : PDF_C.coral));
-  idx('ytd').forEach((i) => enteras(i, 'YTD', PDF_C.verde));
+  idx('ytd').forEach((i) => { // YTD abarca también la columna de moneda (CLP/USD) que va pegada a su izquierda
+    const i0 = tp[i - 1] === 'ymon' ? i - 1 : i, ww = fin(i) - xs[i0];
+    rect(xs[i0], y, ww, hG + hA, PDF_C.verde);
+    fnt(doc, 'b', 5.6 * PDF_ESC, PDF_C.blanco); doc.text('YTD', xs[i0] + ww / 2, y + (hG + hA) / 2, { align: 'center', baseline: 'middle' });
+  });
   idx('tac').forEach((i) => enteras(i, T.tacTxt || 'TAC', PDF_C.coral));
   y += hG + hA; // el espacio bajo el encabezado lo da la fila de espacio de la tabla (igual que en el dashboard)
   };
@@ -1198,8 +1209,15 @@ async function generarPDF() {
       ['Detalle por Productos', 'Cartera Nacional', tablas[2], 'No se muestran instrumentos con valor menor a USD 20.'],
       ['Detalle por Productos', 'Cartera Internacional', tablas[3], 'No se muestran instrumentos con valor menor a USD 20.'],
     ];
-    const TAM = 7, H = 11.5;
-    const anchos = pdfAnchos(doc, laminas.map((l) => l[2]).filter(Boolean), TAM);
+    // tamaño normal: letra 7 y fila 11,5. Si con columnas desplegadas (Ticker, Custodio, YTD, TAC) alguna tabla no cabe a lo
+    // ancho, todo el PDF se achica en la misma proporción (letra, filas y columnas), para que todas las láminas sigan parejas
+    const tablasPdf = laminas.map((l) => l[2]).filter(Boolean);
+    const anchoTotal = (an) => Math.max(...tablasPdf.map((T) => { const w = an.get(T); const bl = new Set(T.tipos.map(bloqueDe)).size; return w.reduce((a, b) => a + b, 0) + bl * 3 + 3; }));
+    PDF_ESC = 1;
+    let anchos = pdfAnchos(doc, tablasPdf, 7);
+    const ANCHO_UTIL = 595;
+    for (let it = 0; it < 4 && anchoTotal(anchos) > ANCHO_UTIL; it++) { PDF_ESC *= ANCHO_UTIL / anchoTotal(anchos); anchos = pdfAnchos(doc, tablasPdf, 7 * PDF_ESC); }
+    const TAM = 7 * PDF_ESC, H = 11.5 * PDF_ESC;
     let num = 1;
     laminas.forEach(([tit, sub, T, nota], li) => {
       if (!T) return;
