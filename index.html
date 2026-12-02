@@ -126,6 +126,7 @@ table.r thead th.cu-h{background:#969696}
 table.r td.cu-nom,table.r td.cu-mon{text-align:center;padding-left:2px !important;padding-right:2px !important}
 table.r thead th.cu-nom,table.r thead th.cu-mon{padding-left:0;padding-right:0;text-align:center}
 table.r tr.mm-grupo td.cu{background:transparent}
+.ast{font-size:.75em;margin-left:1px}
 .nota-pie{font-size:11px;color:var(--muted);margin-top:12px}
 /* Money market agrupado: fila resumen con botón y detalle desplegable con sangría */
 .mm-toggle{appearance:none;border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}
@@ -225,6 +226,7 @@ table.r td.lim.alloc.vacio,table.r tr.sub td.lim.alloc,table.r tr.big td.lim.all
           <button type="button" class="mfo-btn" role="menuitem" data-cliente="flano">FLAÑO</button>
           <button type="button" class="mfo-btn" role="menuitem" data-cliente="montero">MONTERO</button>
           <button type="button" class="mfo-btn" role="menuitem" data-cliente="fprokurica">FPROKURICA</button>
+          <button type="button" class="mfo-btn" role="menuitem" data-cliente="fdeves">FDEVES</button>
           <button type="button" class="ocultar" role="menuitem" data-cliente="">Ocultar cliente</button>
         </div>
       </div>
@@ -354,9 +356,11 @@ const CLIENTES = {
       'KONAVLE-MFO': { alias: 'FPROKURICA', titular: /\(MFO\)/i },
     },
     limite: { RF: 0.55, RV: 0.30, ALT: 0.15, USD: 0.95, CLP: 0.05 } },
+  // FDEVES: cuentas espejo FDEVES-MJ (María José) y FDEVES-S (Sebastián). Límite neutral: pendiente.
+  fdeves: { nombre: 'FDEVES', alias: ['FDEVES-MJ', 'FDEVES-S'], limite: {} },
 };
 // encabezado de alias en dos líneas: corta en el primer "-" (BUN-|PATRICIA) o antes de un paréntesis (AGR. LIM. KON|(MFO))
-const partirAlias = (a) => { const p = a.indexOf(' ('); if (p > 0) return [a.slice(0, p), a.slice(p + 1)]; const i = a.indexOf('-'); return i > 0 ? [a.slice(0, i + 1), a.slice(i + 1)] : [a, '']; };
+const partirAlias = (a) => { const p = a.indexOf(' ('); if (p > 0) return [a.slice(0, p), a.slice(p + 1)]; const i = a.indexOf('-'); return i > 0 && a.length - i - 1 > 2 ? [a.slice(0, i + 1), a.slice(i + 1)] : [a, '']; }; // sufijo corto (FDEVES-MJ, FDEVES-S): una sola línea
 // ¿la posición p pertenece a la columna a del cliente c? (alias directo, o alias + nombre del titular)
 const deColumna = (c, a, p) => { const fl = c.filtros && c.filtros[a]; return fl ? p['Alias'] === fl.alias && fl.titular.test(String(p['Nombre Cliente'] || '')) : p['Alias'] === a; };
 const esSociedad = (t) => /\b(SpA|S\.A\.?|Ltda\.?|Limitada|Inversiones)\b/i.test(t || '');
@@ -383,7 +387,7 @@ let cliente = null;
 function abrirMenu(si) { $('sel-menu').hidden = !si; $('sel-btn').setAttribute('aria-expanded', String(si)); }
 let verOpcional = false;
 let verCustodio = false; // columnas de custodio en Detalle por Productos (ocultas al abrir)
-let verYtd = false, verTac = false; // Retorno YTD y TAC/TER en Detalle por Productos (FPROKURICA), ocultos al abrir
+let verYtd = true, verTac = true; // Retorno YTD y TAC/TER en Detalle por Productos: desplegados al abrir (se pueden ocultar)
 let verTicker = false; // columna de tickers en Detalle por Productos (oculta al abrir)
 // Ticker de cada producto (columna Nemotécnico del AA): solo el código, sin bolsa ni "EQUITY" (VCSH US EQUITY → VCSH);
 // los bonos, la caja y los alternativos no llevan
@@ -422,7 +426,7 @@ function agregarYtdTac(t, porAlias, nacional, conYtd, conTac) {
   const fmt = (x, dec) => (x === null ? '' : (x * 100).toFixed(dec).replace('.', ',').replace('-', '\u2212') + '%');
   const cg = t.querySelector('colgroup'), g = t.querySelector('thead tr.g');
   // Retorno YTD: columna sin título con la moneda (CLP en nacional, USD en internacional) + YTD. Costo: TAC en nacional, TER en internacional
-  if (conYtd) { cg.append(el('col', { class: 'yt ymon' }), el('col', { class: 'yt yytd' })); g.append(el('th', { class: 'yt yt-h gl', rowspan: '2', colspan: '2' }, 'YTD')); }
+  if (conYtd) { cg.append(el('col', { class: 'yt ymon' }), el('col', { class: 'yt yytd' })); const hy = el('th', { class: 'yt yt-h gl', rowspan: '2', colspan: '2' }, 'YTD'); hy.appendChild(el('sup', { class: 'ast' }, '*')); g.append(hy); }
   if (conTac) { cg.append(el('col', { class: 'yt ytac' })); g.append(el('th', { class: 'yt tac-h', rowspan: '2' }, nacional ? 'TAC' : 'TER')); }
   const extra = (conYtd ? 2 : 0) + (conTac ? 1 : 0);
   if (!extra) return;
@@ -540,7 +544,7 @@ function construir(v, c) {
   prod.appendChild(tNac);
   prod.appendChild(el('div', { style: 'height:22px' }));
   prod.appendChild(tInt);
-  prod.appendChild(el('p', { class: 'nota-pie' }, 'No se muestran instrumentos con valor menor a USD 20.'));
+  prod.appendChild(el('p', { class: 'nota-pie' }, 'No se muestran instrumentos con valor menor a USD 20.' + (verYtd ? ' *Retorno del instrumento.' : '')));
   v.appendChild(tarjeta('Detalle por Productos', prod));
   return c.alias.length;
 }
@@ -1133,6 +1137,8 @@ function pdfTabla(doc, T, x0, y0, anchoMax, altoMax, comun, nuevaPagina) {
     const i0 = tp[i - 1] === 'ymon' ? i - 1 : i, ww = fin(i) - xs[i0];
     rect(xs[i0], y, ww, hG + hA, PDF_C.verde);
     fnt(doc, 'b', 5.6 * PDF_ESC, PDF_C.blanco); doc.text('YTD', xs[i0] + ww / 2, y + (hG + hA) / 2, { align: 'center', baseline: 'middle' });
+    const wy = doc.getTextWidth('YTD'); fnt(doc, 'b', 4.2 * PDF_ESC, PDF_C.blanco);
+    doc.text('*', xs[i0] + ww / 2 + wy / 2 + 0.4, y + (hG + hA) / 2 - 1.6 * PDF_ESC, { baseline: 'middle' }); // asterisco arriba a la derecha
   });
   idx('tac').forEach((i) => enteras(i, T.tacTxt || 'TAC', PDF_C.coral));
   y += hG + hA; // el espacio bajo el encabezado lo da la fila de espacio de la tabla (igual que en el dashboard)
@@ -1203,11 +1209,12 @@ async function generarPDF() {
     pdfPortada(doc, 'Control Carteras Espejo', nombre, fechaLarga);
     // el PDF refleja lo que está en pantalla: columnas desplegadas (Ticker, Custodio), YTD/TAC y agrupados abiertos o cerrados
     const tablas = [...$('vista').querySelectorAll('table.r')].map(leerTabla);
+    const notaProd = (T) => 'No se muestran instrumentos con valor menor a USD 20.' + (T && T.tipos.includes('ytd') ? ' *Retorno del instrumento.' : '');
     const laminas = [
       ['Resumen Cartera', '', tablas[0], null],
       ['Resumen por Clase de Activo', '', tablas[1], null],
-      ['Detalle por Productos', 'Cartera Nacional', tablas[2], 'No se muestran instrumentos con valor menor a USD 20.'],
-      ['Detalle por Productos', 'Cartera Internacional', tablas[3], 'No se muestran instrumentos con valor menor a USD 20.'],
+      ['Detalle por Productos', 'Cartera Nacional', tablas[2], notaProd(tablas[2])],
+      ['Detalle por Productos', 'Cartera Internacional', tablas[3], notaProd(tablas[3])],
     ];
     // tamaño normal: letra 7 y fila 11,5. Si con columnas desplegadas (Ticker, Custodio, YTD, TAC) alguna tabla no cabe a lo
     // ancho, todo el PDF se achica en la misma proporción (letra, filas y columnas), para que todas las láminas sigan parejas
